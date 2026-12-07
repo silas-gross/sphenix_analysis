@@ -244,12 +244,14 @@ void findPairedHistos(std::vector<TH1F*> Real, std::vector<TH1F*> All, std::arra
 void DrawBinComps(TCanvas* c, int canvas_numb, std::pair<TH1F*, TH1F*> hists)
 {
 	c->cd();
-	TPad* p = (TPad*)(c->cd(canvas_numb));
+	TPad* p = nullptr;
+        if(canvas_numb!=-1) p = (TPad*)(c->cd(canvas_numb));
 	TH1F* Real = hists.first;
 	TH1F* All = hists.second;
 	if( !Real || !All) return;
 	int offset=0;
-	if(((std::string)Real->GetName()).find("Tr")!= std::string::npos) offset=6;
+	bool isTruth { ((std::string)Real->GetName()).find("Tr") != std::string::npos };
+	if(isTruth) offset=6;
 	Real->SetLineColor(sp_cls[0+offset]);
 	All->SetLineColor(sp_cls[(5+offset)%8]);
 	Real->SetMarkerColor(sp_cls[0+offset]);
@@ -258,23 +260,67 @@ void DrawBinComps(TCanvas* c, int canvas_numb, std::pair<TH1F*, TH1F*> hists)
 	All->Draw("e1");
 	All->GetYaxis()->SetRangeUser(Real->GetMean()*0.5, All->GetMaximum()*1.25);
 	Real->Draw("e1 same");
-	p->SetLogx();
-	p->SetLogy();
+	if(canvas_numb != -1)
+	{
+		p->SetLogx();
+		p->SetLogy();
+	}
+	else
+	{
+		c->SetLogx();
+		c->SetLogy();
+	}
 	float all_int = All->Integral();
 	float real_int = Real->Integral();
 	real_int = real_int / all_int;
 	TLegend* l1 = new TLegend(0.15, 0.7, 0.3, 0.9);
 	ConfigureTLegend(l1);
+	if(canvas_numb == -1)
+	{
+		if(isTruth)
+		{
+			l1->AddEntry(Real, "Matched Truth Particle");
+			l1->AddEntry(All, "All Truth Particles in acceptance region");
+		}
+		else
+		{
+			l1->AddEntry(Real, "Real Topoclusters");
+			l1->AddEntry(All, "All Topoclusters in acceptance region");
+		}
+	}
 	l1->AddEntry("", std::format("#int Matched / #int All = {:.3e}", real_int).c_str(), "");
 	l1->Draw();
 	c->cd();
-	p->Draw();
+	if( canvas_numb != -1 ) p->Draw();
 	return;
+}
+void SingleizeBinned(std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 10> histos, std::array<std::array<std::pair<std::string, std::string>, 5>, 10> bins, std::string var_tag, std::string filename)
+{
+	for(int i=0; i<(int)histos.size(); i++)
+	{
+		for(int j=0; j<(int)histos.at(i).size(); j++)
+		{
+			if(!histos[i][j].first) continue;
+
+			TCanvas* c1 = new TCanvas();
+			DrawBinComps(c1, -1, histos[i][j]);
+			TLegend* l1 = new TLegend(0.75, 0.6, 0.9, 0.9);
+			ConfigureTLegend(l1, true); 
+			l1->AddEntry("", DropUnderscore(var_tag).c_str(), "");
+			l1->AddEntry("", Form("Lead Jet: %s", bins[i][j].first.c_str()), "");
+			l1->AddEntry("", Form("Sublead Jet: %s", bins[i][j].second.c_str()), "");
+			l1->Draw();
+			c1->Print(filename.c_str());
+		}
+	}
+	return;	
+		
 }
 void DrawBinned(TCanvas* c, std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 10> histos, std::string var_tag)
 {
 	std::array<std::string, 10> bin_label {};
 	std::array<std::string, 5> subbin_label {}; 
+	std::array<std::array<std::pair<std::string, std::string>, 5>,10> all_label {};
 	for(int i = 0; i<(int)histos.size(); i++)
 	{
 		for(int j=0; j<(int)histos.at(i).size(); j++)
@@ -284,12 +330,14 @@ void DrawBinned(TCanvas* c, std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 1
 				std::string hTitle = histos[i][j].first->GetTitle();
 				std::size_t first_comma = hTitle.find(",");
 				std::size_t second_comma = hTitle.find(",", first_comma+1);
+				second_comma = hTitle.find(",", second_comma+1);
 				std::string tag_second = hTitle.substr(second_comma+1);
 				if(subbin_label[j].find("p") == std::string::npos)
 					subbin_label[j]=tag_second;
-				std::string tag_first = hTitle.substr(first_comma+1, second_comma - first_comma - 1);
+				std::string tag_first = hTitle.substr(first_comma+1, second_comma - first_comma -1 );
 				if(bin_label[i].find("p") == std::string::npos) 
 					bin_label[i]=tag_first;
+				all_label[i][j]=std::make_pair(tag_first, tag_second);
 			}
 		}
 	}
@@ -313,7 +361,7 @@ void DrawBinned(TCanvas* c, std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 1
 	c->cd();
 	for(int i = 0; i<(int)subbin_label.size(); i++)
 	{
-		int j = 1+(i+1)*12;
+		int j = 1+(i+1)*11;
 		c->cd(j);
 		TLegend* l = new TLegend(0,0,1,1);
 		ConfigureTLegend(l);
@@ -332,7 +380,11 @@ void DrawBinned(TCanvas* c, std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 1
 			DrawBinComps(c, canvas_number, histos[i][j]);
 		}
 	}
-	c->Print(Form("~/%s_%s_binned.pdf", global_tag.c_str(), var_tag.c_str()));
+	std::string fname = "~/"+global_tag+"_"+var_tag+"_binned.pdf";
+	c->Print(Form("~/%s_%s_binned.pdf[", global_tag.c_str(), var_tag.c_str()));
+	c->Print(fname.c_str());
+	SingleizeBinned(histos, all_label, var_tag, fname);
+	c->Print(Form("~/%s_%s_binned.pdf]", global_tag.c_str(), var_tag.c_str()));
 	return;
 }
 void CompareLeadBin(TFile* raw_results)
@@ -450,8 +502,8 @@ void DrawResults(TFile* raw_results, std::string tag = "Er_09-dR_01")
 	w=1900;
 	h=1150; //set to my monitor as this stopped acting correctly for some reason--I think I'm having computer issues :/
 	MakeColorSet(st);
-	//CompareSingles(raw_results);
-	//ComparePairs(raw_results);
+	CompareSingles(raw_results);
+	ComparePairs(raw_results);
 	CompareLeadBin(raw_results);
 	return;
 }
