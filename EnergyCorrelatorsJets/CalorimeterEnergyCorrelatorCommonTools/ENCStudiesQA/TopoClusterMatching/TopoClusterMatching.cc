@@ -95,11 +95,64 @@ TopoClusterMatching::TopoClusterMatching(const float mpT, const std::string& fn,
 			/*clusterPTBin.size()-1, clusterPTBin.data(),*/ 1000, minpt*0.9, 25, 100, 0, 100);
 
 	h_TruthToCluster = new TH1F("h_truthCluster", "Cluster-Truth; N_{truth per cluster}; N_{cluster}", 100, 0, 100);
-					
+	getGeometricHists();	
 	event_cut = new DijetEventCuts(); //require a leading jet of 12 GeV sublead 7 GeV, keep it in |eta|<0.7, set dPhi > 3 pi/4
 	
 }
+void TopoClusterMatching::getGeometricBins(std::array<std::vector<float>, 3>* Bins)
+{
+	std::vector<float> dPhiBins 	{};
+	std::vector<float> dEtaBins 	{};
+	std::vector<float> dRBins	{};
+//Phi, eta bins are linear
 
+	int n_bins = 32;
+	float d_min	= 0.1;
+	float dR_max	= 3.9; // just over to dPhi = pi, dEta = 2.2 
+	float dEta_max	= 2.2; 
+	float dPhi_max	= M_PI;
+
+	dPhiBins.push_back(1e-3);
+	dEtaBins.push_back(1e-3);
+	dRBins.push_back(1e-3);
+	
+	dPhiBins.push_back(d_min);
+	dEtaBins.push_back(d_min);
+	dRBins.push_back(d_min);
+
+	float R_width	= std::abs(std::log10(dR_max)-std::log10(d_min))/(float)n_bins;
+	float Eta_width	= std::abs(std::log10(dEta_max)-std::log10(d_min))/(float)n_bins;
+	float Phi_width	= std::abs(std::log10(dPhi_max)-std::log10(d_min))/(float)n_bins;
+
+	for( int i=1; i<n_bins; i++)
+	{
+	
+		float dPBin = std::log10(dPhiBins.back()) + Phi_width;
+		dPhiBins.push_back(std::pow(10, dPBin));
+		
+		float dEBin = std::log10(dEtaBins.back()) + Eta_width;
+	        dEtaBins.push_back(std::pow(10, dEBin));
+		
+		float dRBin = std::log10(dRBins.back()) + R_width;
+		dRBins.push_back(std::pow(10, dRBin));
+
+	}
+	Bins->at(0) = dPhiBins;
+	Bins->at(1) = dEtaBins;
+	Bins->at(2) = dRBins;
+	return;	
+}
+void TopoClusterMatching::getGeometricHists()
+{
+
+	std::array<std::vector<float>, 3> geomBins {};
+	getGeometricBins(&geomBins);
+	MatchedTruth 	= new GeomHists("Matched Truth", geomBins, lead_bucket, sub_bucket ) ;
+	AllTruth 	= new GeomHists("All Truth", geomBins, lead_bucket, sub_bucket ) ;
+	RealCluster 	= new GeomHists("Real Clusters", geomBins, lead_bucket, sub_bucket) ;
+	AllCluster	= new GeomHists("All Clusters", geomBins, lead_bucket, sub_bucket) ;
+		
+}
 void TopoClusterMatching::getBins()
 {
 	//building the logarithmic bins 
@@ -120,7 +173,7 @@ void TopoClusterMatching::getBins()
 	clusterPTBin.push_back(1.);
 	//for(int i=0; i<(int)clusterPTBin.size(); i++) std::cout<<"Bin: " <<i <<", lower bound: " <<clusterPTBin[i]<<std::endl;
 	//create the buckets for which subleading and leading jets we have 
-	int nbuckets 	= 10; 
+	int nbuckets 	= 6; 
 	float minLJet	= 12.;
 	float minSLRat	= 7./minLJet;
 	float maxJet	= 100.;
@@ -135,7 +188,7 @@ void TopoClusterMatching::getBins()
 		//The subbuckets start at minSLRat and go to minLJet + bucket W*i+1
 		//just use fixed number of buckets
 		float subw = (maxsubJet-minSLRat*minLJet)/5.; //2*(jetbucket+bucketW - jetbucket*minSLRat)/(float)nbuckets;
-		for(int j=0; j<5/*nbuckets*/; j++)
+		for(int j=0; j<nbuckets; j++)
 		{
 			tempbins.push_back(minSLRat*minLJet + j*subw);
 			//tempbins.push_back( jetbucket*minSLRat + subw * j);
@@ -150,7 +203,7 @@ void TopoClusterMatching::getBins()
 float TopoClusterMatching::getR(CandidateObj* o1, CandidateObj* o2)
 {
 	float deta = o1->eta - o2->eta;
-	float dphi = o1->phi - o2->phi;
+	float dphi = std::abs(o1->phi - o2->phi);
 	if(dphi > M_PI) dphi += - 2*M_PI; 
 	dphi= std::abs(dphi);
 	float R2 = std::pow(dphi,2) + std::pow(deta, 2);
@@ -212,9 +265,16 @@ void TopoClusterMatching::MatchAllTruthToClusters(PHCompositeNode* topNode)
 		bool goodKin = KinCuts(p);
 		if(goodKin){
 			CandidateObj* pt = new CandidateObj(p);
-			valid_truth.push_back(pt);
+			if(pt->Et > minpt) valid_truth.push_back(pt);
+			else continue;
+			
+			AllTruth->h_Phi->Fill(pt->phi);
+			AllTruth->h_Eta->Fill(pt->eta);
+			AllTruth->h_Phi_div[jet_bin_index.first][jet_bin_index.second]->Fill(pt->phi);	
+			AllTruth->h_Eta_div[jet_bin_index.first][jet_bin_index.second]->Fill(pt->eta);	
 			h_AllTruth->Fill(pt->Et);
 			h_TruthETAll_Div[jet_bin_index.first][jet_bin_index.second]->Fill(pt->Et);
+			
 			continue;
 		}
 		else continue;
@@ -231,7 +291,13 @@ void TopoClusterMatching::MatchAllTruthToClusters(PHCompositeNode* topNode)
 		if(goodKin)
 		{
 			CandidateObj* cl = new CandidateObj(iter.second);
-			valid_topo.push_back(cl);
+			if(cl->Et > minpt) valid_topo.push_back(cl);
+			else continue;
+			AllCluster->h_Phi->Fill(cl->phi);
+			AllCluster->h_Eta->Fill(cl->eta);
+			AllCluster->h_Phi_div[jet_bin_index.first][jet_bin_index.second]->Fill(cl->phi);	
+			AllCluster->h_Eta_div[jet_bin_index.first][jet_bin_index.second]->Fill(cl->eta);	
+
 			h_AllCluster->Fill(cl->Et);
 			h_ClusterETAll_Div[jet_bin_index.first][jet_bin_index.second]->Fill(cl->Et);
 			continue;
@@ -250,16 +316,24 @@ void TopoClusterMatching::MatchAllTruthToClusters(PHCompositeNode* topNode)
 			bool matched = isAMatch(t, c);
 			if(matched)
 			{
-				h_MatchedTruth->Fill(t->Et);
-				h_TruthET_Div[jet_bin_index.first][jet_bin_index.second]->Fill(t->Et);
 				if( used_cluster_number.find(j) == used_cluster_number.end())
 				{
 					topo_real.push_back(c);
 					used_cluster_number[j]=1;
+					h_RealCluster->Fill(c->Et);
+					h_ClusterET_Div[jet_bin_index.first][jet_bin_index.second]->Fill(c->Et);	
+					h_MatchedTruth->Fill(t->Et);
+					h_TruthET_Div[jet_bin_index.first][jet_bin_index.second]->Fill(t->Et);
+					MatchedTruth->h_Phi->Fill(t->phi);
+					MatchedTruth->h_Eta->Fill(t->eta);
+					MatchedTruth->h_Phi_div[jet_bin_index.first][jet_bin_index.second]->Fill(t->phi);	
+					MatchedTruth->h_Eta_div[jet_bin_index.first][jet_bin_index.second]->Fill(t->eta);	
+					RealCluster->h_Phi->Fill(c->phi);
+					RealCluster->h_Eta->Fill(c->eta);
+					RealCluster->h_Phi_div[jet_bin_index.first][jet_bin_index.second]->Fill(c->phi);	
+					RealCluster->h_Eta_div[jet_bin_index.first][jet_bin_index.second]->Fill(c->eta);	
 				}
 				else used_cluster_number[j]++;
-			      	h_RealCluster->Fill(c->Et);
-				h_ClusterET_Div[jet_bin_index.first][jet_bin_index.second]->Fill(c->Et);	
 				continue;
 			}
 			else continue;
@@ -286,26 +360,67 @@ void TopoClusterMatching::getEEC(std::vector<CandidateObj*> objs, bool isTruth)
 		{
 //			if(objs.at(j)->isMatched == false) continue;
 			float pairEt = objs[i]->Et * objs[j]->Et;
+			
+			float deta = objs[i]->eta - objs[j]->eta;
+		        
+			float dphi = std::abs(objs[i]->phi - objs[j]->phi);
+			if(dphi > M_PI) dphi += - 2*M_PI; 
+			dphi= std::abs(dphi);
+			
+			float RL = getR(objs[i], objs[j]);
+
 			if(isTruth){
 				if(objs[j]->isMatch && objs[i]->isMatch){
 			       		h_TruthPairET->Fill(pairEt/Q2);
 					h_TruthPairET_Div[jet_bin_index.first][jet_bin_index.second]->Fill(pairEt/Q2);
+					MatchedTruth->h_dPhi->Fill(dphi);
+					MatchedTruth->h_dEta->Fill(deta);
+					MatchedTruth->h_dR->Fill(RL);
+					MatchedTruth->h_EEC->Fill(RL, pairEt/Q2);
+					MatchedTruth->h_dPhi_div[jet_bin_index.first][jet_bin_index.second]->Fill(dphi);
+					MatchedTruth->h_dEta_div[jet_bin_index.first][jet_bin_index.second]->Fill(deta);
+					MatchedTruth->h_dR_div[jet_bin_index.first][jet_bin_index.second]->Fill(RL);
+					MatchedTruth->h_EEC_div[jet_bin_index.first][jet_bin_index.second]->Fill(RL, pairEt/Q2);
 				}
 			       	h_TruthPairETAll->Fill(pairEt/Q2);
 				h_TruthPairETAll_Div[jet_bin_index.first][jet_bin_index.second]->Fill(pairEt/Q2);
+				AllTruth->h_dPhi->Fill(dphi);
+				AllTruth->h_dEta->Fill(deta);
+				AllTruth->h_dR->Fill(RL);
+				AllTruth->h_EEC->Fill(RL, pairEt/Q2);
+				AllTruth->h_dPhi_div[jet_bin_index.first][jet_bin_index.second]->Fill(dphi);
+				AllTruth->h_dEta_div[jet_bin_index.first][jet_bin_index.second]->Fill(deta);
+				AllTruth->h_dR_div[jet_bin_index.first][jet_bin_index.second]->Fill(RL);
+				AllTruth->h_EEC_div[jet_bin_index.first][jet_bin_index.second]->Fill(RL, pairEt/Q2);
 			}
 			else
 			{
 				if(objs[j]->isMatch && objs[i]->isMatch){
 					h_ClusterPairET->Fill(pairEt/Q2);
 					h_ClusterPairET_Div[jet_bin_index.first][jet_bin_index.second]->Fill(pairEt/Q2);
+					RealCluster->h_dPhi->Fill(dphi);
+					RealCluster->h_dEta->Fill(deta);
+					RealCluster->h_dR->Fill(RL);
+					RealCluster->h_EEC->Fill(RL, pairEt/Q2);
+					RealCluster->h_dPhi_div[jet_bin_index.first][jet_bin_index.second]->Fill(dphi);
+					RealCluster->h_dEta_div[jet_bin_index.first][jet_bin_index.second]->Fill(deta);
+					RealCluster->h_dR_div[jet_bin_index.first][jet_bin_index.second]->Fill(RL);
+					RealCluster->h_EEC_div[jet_bin_index.first][jet_bin_index.second]->Fill(RL, pairEt/Q2);
 				}
 				h_ClusterPairETAll->Fill(pairEt/Q2);
 				h_ClusterPairETAll_Div[jet_bin_index.first][jet_bin_index.second]->Fill(pairEt/Q2);
-			}
+				AllCluster->h_dPhi->Fill(dphi);
+				AllCluster->h_dEta->Fill(deta);
+				AllCluster->h_dR->Fill(RL);
+				AllCluster->h_EEC->Fill(RL, pairEt/Q2);
+				AllCluster->h_dPhi_div[jet_bin_index.first][jet_bin_index.second]->Fill(dphi);
+				AllCluster->h_dEta_div[jet_bin_index.first][jet_bin_index.second]->Fill(deta);
+				AllCluster->h_dR_div[jet_bin_index.first][jet_bin_index.second]->Fill(RL);
+				AllCluster->h_EEC_div[jet_bin_index.first][jet_bin_index.second]->Fill(RL, pairEt/Q2);
 		}
 	}
-	return;
+}
+return;
 }
 bool TopoClusterMatching::KinCuts(PHG4Particle* p)
 {
@@ -313,6 +428,7 @@ bool TopoClusterMatching::KinCuts(PHG4Particle* p)
 	if(!p) return kingood;
 	double pz {p->get_pz()};
 	double e  {p->get_e()};
+	double pt {std::sqrt(std::pow(p->get_px(),2) + std::pow(p->get_py(),2))};
 	double eta { std::atanh(pz / e)}; 
 	bool isEM {false};
 	if( std::abs(eta) <= 1.1)
@@ -324,7 +440,7 @@ bool TopoClusterMatching::KinCuts(PHG4Particle* p)
 			isEM = false;
 		else return kingood;
 		float threshold = isEM ? 0.2 : 0.5;
-		if(e > threshold) kingood = true;
+		if(e > threshold && pt > minpt ) kingood = true;
 	}
 	return kingood;
 }
@@ -332,11 +448,13 @@ bool TopoClusterMatching::KinCuts(RawCluster* p)
 {
 	bool kingood {false};
 	if(!p) return kingood;
-//	float phi {p->get_phi()};
+	//float phi {p->get_phi()};
 	float e	 {p->get_energy()};
-//	float eta {p->get_eta()}; 
-//	if( std::abs(eta) <= 1.1)
-		if(e > minpt) kingood = true;
+	float r {p->get_r()};
+	float z {p->get_z()};
+	float eta = std::asinh(z/r);	
+	if( std::abs(eta) <= 1.1)
+		if(e/std::cosh(eta) > minpt) kingood = true;
 	return kingood;
 }
 	 
@@ -377,7 +495,38 @@ int TopoClusterMatching::End([[maybe_unused]] PHCompositeNode* topNode)
 
 	h_ClusterN->Write();
 	h_ClusterAll->Write();
-	h_ClusterPCT->Write();	
+	h_ClusterPCT->Write();
+	
+	AllTruth->h_Eta->Write();	
+	MatchedTruth->h_Eta->Write();	
+	AllCluster->h_Eta->Write();	
+	RealCluster->h_Eta->Write();	
+	
+	AllTruth->h_Phi->Write();	
+	MatchedTruth->h_Phi->Write();	
+	AllCluster->h_Phi->Write();	
+	RealCluster->h_Phi->Write();	
+	
+	AllTruth->h_dPhi->Write();	
+	MatchedTruth->h_dPhi->Write();	
+	AllCluster->h_dPhi->Write();	
+	RealCluster->h_dPhi->Write();	
+	
+	AllTruth->h_dR->Write();	
+	MatchedTruth->h_dR->Write();	
+	AllCluster->h_dR->Write();	
+	RealCluster->h_dR->Write();	
+	
+	AllTruth->h_dEta->Write();	
+	MatchedTruth->h_dEta->Write();	
+	AllCluster->h_dEta->Write();	
+	RealCluster->h_dEta->Write();	
+	
+	AllTruth->h_EEC->Write();	
+	MatchedTruth->h_EEC->Write();	
+	AllCluster->h_EEC->Write();	
+	RealCluster->h_EEC->Write();	
+	
 	TDirectory* dir = f->mkdir("jet_dep");
 	dir->cd(); 
 	for(int i=0; i<(int)h_ClusterPairET_Div.size(); i++)
@@ -409,6 +558,78 @@ int TopoClusterMatching::End([[maybe_unused]] PHCompositeNode* topNode)
 			
 			if(!h_TruthETAll_Div[i][j]) continue;
 			if( h_TruthETAll_Div[i][j]->GetEntries() > 0 ) h_TruthETAll_Div[i][j]->Write();
+			
+			if(!AllTruth->h_Eta_div[i][j]) continue;	
+			if( AllTruth->h_Eta_div[i][j]->GetEntries() > 0 ) AllTruth->h_Eta_div[i][j]->Write(); 
+			
+			if(!MatchedTruth->h_Eta_div[i][j]) continue;	
+			if( MatchedTruth->h_Eta_div[i][j]->GetEntries() > 0 ) MatchedTruth->h_Eta_div[i][j]->Write(); 
+			
+			if(!AllCluster->h_Eta_div[i][j]) continue;	
+			if( AllCluster->h_Eta_div[i][j]->GetEntries() > 0 ) AllCluster->h_Eta_div[i][j]->Write(); 
+			
+			if(!RealCluster->h_Eta_div[i][j]) continue;	
+			if( RealCluster->h_Eta_div[i][j]->GetEntries() > 0 ) RealCluster->h_Eta_div[i][j]->Write(); 
+			
+			if(!AllTruth->h_Phi_div[i][j]) continue;	
+			if( AllTruth->h_Phi_div[i][j]->GetEntries() > 0 ) AllTruth->h_Phi_div[i][j]->Write(); 
+			
+			if(!MatchedTruth->h_Phi_div[i][j]) continue;	
+			if( MatchedTruth->h_Phi_div[i][j]->GetEntries() > 0 ) MatchedTruth->h_Phi_div[i][j]->Write(); 
+			
+			if(!AllCluster->h_Phi_div[i][j]) continue;	
+			if( AllCluster->h_Phi_div[i][j]->GetEntries() > 0 ) AllCluster->h_Phi_div[i][j]->Write(); 
+			
+			if(!RealCluster->h_Phi_div[i][j]) continue;	
+			if( RealCluster->h_Phi_div[i][j]->GetEntries() > 0 ) RealCluster->h_Phi_div[i][j]->Write(); 
+			
+			if(!AllTruth->h_dEta_div[i][j]) continue;	
+			if( AllTruth->h_dEta_div[i][j]->GetEntries() > 0 ) AllTruth->h_dEta_div[i][j]->Write(); 
+			
+			if(!MatchedTruth->h_dEta_div[i][j]) continue;	
+			if( MatchedTruth->h_dEta_div[i][j]->GetEntries() > 0 ) MatchedTruth->h_dEta_div[i][j]->Write(); 
+			
+			if(!AllCluster->h_dEta_div[i][j]) continue;	
+			if( AllCluster->h_dEta_div[i][j]->GetEntries() > 0 ) AllCluster->h_dEta_div[i][j]->Write(); 
+			
+			if(!RealCluster->h_dEta_div[i][j]) continue;	
+			if( RealCluster->h_dEta_div[i][j]->GetEntries() > 0 ) RealCluster->h_dEta_div[i][j]->Write(); 
+			
+			if(!AllTruth->h_dPhi_div[i][j]) continue;	
+			if( AllTruth->h_dPhi_div[i][j]->GetEntries() > 0 ) AllTruth->h_Phi_div[i][j]->Write(); 
+			
+			if(!MatchedTruth->h_dPhi_div[i][j]) continue;	
+			if( MatchedTruth->h_dPhi_div[i][j]->GetEntries() > 0 ) MatchedTruth->h_dPhi_div[i][j]->Write(); 
+			
+			if(!AllCluster->h_dPhi_div[i][j]) continue;	
+			if( AllCluster->h_dPhi_div[i][j]->GetEntries() > 0 ) AllCluster->h_dPhi_div[i][j]->Write(); 
+			
+			if(!RealCluster->h_dPhi_div[i][j]) continue;	
+			if( RealCluster->h_dPhi_div[i][j]->GetEntries() > 0 ) RealCluster->h_dPhi_div[i][j]->Write(); 
+			
+			if(!AllTruth->h_dR_div[i][j]) continue;	
+			if( AllTruth->h_dR_div[i][j]->GetEntries() > 0 ) AllTruth->h_dR_div[i][j]->Write(); 
+			
+			if(!MatchedTruth->h_dR_div[i][j]) continue;	
+			if( MatchedTruth->h_dR_div[i][j]->GetEntries() > 0 ) MatchedTruth->h_dR_div[i][j]->Write(); 
+			
+			if(!AllCluster->h_dR_div[i][j]) continue;	
+			if( AllCluster->h_dR_div[i][j]->GetEntries() > 0 ) AllCluster->h_dR_div[i][j]->Write(); 
+			
+			if(!RealCluster->h_dR_div[i][j]) continue;	
+			if( RealCluster->h_dR_div[i][j]->GetEntries() > 0 ) RealCluster->h_dR_div[i][j]->Write(); 
+			
+			if(!AllTruth->h_EEC_div[i][j]) continue;	
+			if( AllTruth->h_EEC_div[i][j]->GetEntries() > 0 ) AllTruth->h_EEC_div[i][j]->Write(); 
+			
+			if(!MatchedTruth->h_EEC_div[i][j]) continue;	
+			if( MatchedTruth->h_EEC_div[i][j]->GetEntries() > 0 ) MatchedTruth->h_EEC_div[i][j]->Write(); 
+			
+			if(!AllCluster->h_EEC_div[i][j]) continue;	
+			if( AllCluster->h_EEC_div[i][j]->GetEntries() > 0 ) AllCluster->h_EEC_div[i][j]->Write(); 
+			
+			if(!RealCluster->h_EEC_div[i][j]) continue;	
+			if( RealCluster->h_EEC_div[i][j]->GetEntries() > 0 ) RealCluster->h_EEC_div[i][j]->Write(); 
 		}
 	       	dir->cd();
 	}	      

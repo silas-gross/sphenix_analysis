@@ -55,6 +55,7 @@
 #include <utility>
 #include <format>
 #include <array>
+#include <algorithm>
 
 //root
 #include <TH1.h>
@@ -77,7 +78,7 @@ class CandidateObj
 		pt = std::sqrt(std::pow(px, 2) + std::pow(py, 2));
 		phi = std::atan2(py, px);
 		eta = std::atanh(pz / E);
-		Et = E / std::sinh(eta);
+		Et = E / std::cosh(eta);
 	}
 	CandidateObj(RawCluster* cl)
 	{
@@ -97,6 +98,107 @@ class CandidateObj
 	float phi {-999.};
 	float eta {-999.};
 	bool isMatch {false};
+
+};
+//Geometric hists
+class GeomHists{
+	
+ public:
+ 	GeomHists(std::string n, std::array<std::vector<float>, 3> geom, std::vector<float> lead_bucket, std::vector<std::vector<float>> sub_bucket)
+	{
+		name = n;
+		std::string conn_name = StripSpace(name);
+		std::string isTruth = "Clusters";
+		if(name.find("Truth") != std::string::npos) isTruth="Truth Particles";
+		h_Eta = new TH1F(
+				Form("h_Eta_%s", conn_name.c_str()),
+				Form("%s #eta; #eta; N_{%s}", name.c_str(), isTruth.c_str()),
+				26, -1.5, 1.5);
+
+		h_Phi = new TH1F(
+				Form("h_Phi_%s", conn_name.c_str()),
+				Form("%s #varphi; #varphi; N_{%s}", name.c_str(), isTruth.c_str()),
+				64, 0, 2*M_PI);
+		h_dPhi = new TH1F(
+				Form("h_dPhi_%s", conn_name.c_str()),
+				Form("%s Pairs #Delta #varphi; #Delta #varphi; N_{pairs}", name.c_str()),
+			geom.at(0).size()-1, geom.at(0).data());
+			
+		h_dEta = new TH1F(
+				Form("h_dEta_%s", conn_name.c_str()),
+				Form("%s Pairs #Delta #eta; #Delta #eta; N_{pairs}", name.c_str()),
+			geom.at(1).size()-1, geom.at(1).data());
+
+		h_dR = new TH1F(
+				Form("h_dR_%s", conn_name.c_str()),
+				Form("%s Pairs #Delta R; #Delta R; N_{pairs}", name.c_str()),
+			geom.at(2).size()-1, geom.at(2).data());
+
+		h_EEC = new TH1F(
+				Form("h_EEC_%s", conn_name.c_str()),
+				Form("%s EEC; #Delta R_{L}; EEC", name.c_str()),
+			geom.at(2).size()-1, geom.at(2).data());
+		for(int i=0; i<(int)sub_bucket.size()-1; i++)
+		{
+			for(int j=0; j<(int)sub_bucket.at(i).size()-1; j++)
+			{
+				h_Eta_div[i][j] = new TH1F(
+						Form("h_Eta_%s_%d_%d", conn_name.c_str(), (int)lead_bucket[i], (int)sub_bucket[i][j]),
+						Form("%s #eta, %d>p_{T, lead}^{jet} < %d, %d < p_{T, sub}^{jet}<%d ; #eta; N_{%s}", name.c_str(), (int)lead_bucket[i], (int)lead_bucket[i+1], (int)sub_bucket[i][j], (int)sub_bucket[i][j+1], isTruth.c_str()),
+						26, -1.5, 1.5);
+
+				h_Phi_div[i][j] = new TH1F(
+						Form("h_Phi_%s_%d_%d", conn_name.c_str(), (int)lead_bucket[i], (int)sub_bucket[i][j]),
+						Form("%s #varphi, %d>p_{T, lead}^{jet} < %d, %d < p_{T, sub}^{jet}<%d ; #varphi; N_{%s}", name.c_str(), (int)lead_bucket[i], (int)lead_bucket[i+1], (int)sub_bucket[i][j], (int)sub_bucket[i][j+1], isTruth.c_str()),
+						64, 0, 2*M_PI);
+				h_dPhi_div[i][j] = new TH1F(
+						Form("h_dPhi_%s_%d_%d", conn_name.c_str(), (int)lead_bucket[i], (int)sub_bucket[i][j]),
+						Form("%s Pairs #Delta #varphi, %d>p_{T, lead}^{jet} < %d, %d < p_{T, sub}^{jet}<%d ; #Delta #varphi; N_{pairs}", name.c_str(), (int)lead_bucket[i], (int)lead_bucket[i+1], (int)sub_bucket[i][j], (int)sub_bucket[i][j+1]),
+					geom.at(0).size()-1, geom.at(0).data());
+					
+				h_dEta_div[i][j] = new TH1F(
+						Form("h_dEta_%s_%d_%d", conn_name.c_str(), (int)lead_bucket[i], (int)sub_bucket[i][j]),
+						Form("%s Pairs #Delta #eta, %d>p_{T, lead}^{jet} < %d, %d < p_{T, sub}^{jet}<%d ; #Delta #eta; N_{pairs}", name.c_str(), (int)lead_bucket[i], (int)lead_bucket[i+1], (int)sub_bucket[i][j], (int)sub_bucket[i][j+1]),
+					geom.at(1).size()-1, geom.at(1).data());
+
+				h_dR_div[i][j] = new TH1F(
+						Form("h_dR_%s_%d_%d", conn_name.c_str(), (int)lead_bucket[i], (int)sub_bucket[i][j]),
+						Form("%s Pairs #Delta R, %d>p_{T, lead}^{jet} < %d, %d < p_{T, sub}^{jet}<%d ; #Delta R; N_{pairs}", name.c_str(), (int)lead_bucket[i], (int)lead_bucket[i+1], (int)sub_bucket[i][j], (int)sub_bucket[i][j+1]),
+					geom.at(2).size()-1, geom.at(2).data());
+
+				h_EEC_div[i][j] = new TH1F(
+						Form("h_EEC_%s_%d_%d", conn_name.c_str(), (int)lead_bucket[i], (int)sub_bucket[i][j]),
+						Form("%s EEC, %d>p_{T, lead}^{jet} < %d, %d < p_{T, sub}^{jet}<%d ; #Delta R_{L}; EEC", name.c_str(), (int)lead_bucket[i], (int)lead_bucket[i+1], (int)sub_bucket[i][j], (int)sub_bucket[i][j+1]),
+					geom.at(2).size()-1, geom.at(2).data());
+			}
+		}
+
+	}
+		
+	~GeomHists(){};
+
+	std::string StripSpace(std::string words)
+	{
+		std::string outwords = words;
+		std::replace( outwords.begin(), outwords.end(), ' ', '_');
+		return outwords;
+	}
+
+	std::string name;
+	
+	TH1F* h_Eta	{nullptr};
+	TH1F* h_Phi	{nullptr};
+	TH1F* h_dEta	{nullptr};
+	TH1F* h_dPhi	{nullptr};
+	TH1F* h_dR	{nullptr};
+	TH1F* h_EEC	{nullptr};
+
+	std::array< std::array<TH1F*, 6>, 6> h_Eta_div	{}; 
+	std::array< std::array<TH1F*, 6>, 6> h_Phi_div	{}; 
+	std::array< std::array<TH1F*, 6>, 6> h_dEta_div	{}; 
+	std::array< std::array<TH1F*, 6>, 6> h_dPhi_div	{}; 
+	std::array< std::array<TH1F*, 6>, 6> h_dR_div	{}; 
+	std::array< std::array<TH1F*, 6>, 6> h_EEC_div	{}; 
 
 };
 
@@ -146,13 +248,15 @@ class TopoClusterMatching : public SubsysReco
 	int n_good	{0};
 	float minpt	{0.};
 	float Q2	{-999.};
-	float eratmin	{0.3};
-	float dRmax	{0.1};
+	float eratmin	{0.75};
+	float dRmax	{0.2};
 	
 	std::string jet_node_name {"AntiKt_Truth_r04"};
 	std::string fname {"text.root"};
 	std::pair<int, int> jet_bin_index {0,0};
 	void getBins	();
+	void getGeometricBins	(std::array<std::vector<float>, 3>*);
+	void getGeometricHists	();
 	bool runDijetCut(PHCompositeNode*);
 	bool isAMatch	(CandidateObj*, CandidateObj*);
 	float getR 	(CandidateObj*, CandidateObj*);	
@@ -173,20 +277,20 @@ class TopoClusterMatching : public SubsysReco
 	TH1F* h_ClusterPairET {nullptr};
 	TH1F* h_TruthPairET {nullptr};
 	
-	std::array< std::array<TH1F*, 5>, 10> h_ClusterPairET_Div{};  
-	std::array< std::array<TH1F*, 5>, 10> h_TruthPairET_Div{};  
+	std::array< std::array<TH1F*, 6>, 6> h_ClusterPairET_Div{};  
+	std::array< std::array<TH1F*, 6>, 6> h_TruthPairET_Div{};  
 	
-	std::array< std::array<TH1F*, 5>, 10> h_ClusterET_Div{};  
-	std::array< std::array<TH1F*, 5>, 10> h_TruthET_Div{};  
+	std::array< std::array<TH1F*, 6>, 6> h_ClusterET_Div{};  
+	std::array< std::array<TH1F*, 6>, 6> h_TruthET_Div{};  
 	
 	TH1F* h_ClusterPairETAll {nullptr};
 	TH1F* h_TruthPairETAll {nullptr};
 	
-	std::array< std::array<TH1F*,5>, 10> h_ClusterPairETAll_Div{};  
-	std::array< std::array<TH1F*, 5>, 10> h_TruthPairETAll_Div{};  
+	std::array< std::array<TH1F*,6>, 6> h_ClusterPairETAll_Div{};  
+	std::array< std::array<TH1F*, 6>, 6> h_TruthPairETAll_Div{};  
 	
-	std::array< std::array<TH1F*, 5>, 10> h_ClusterETAll_Div{};  
-	std::array< std::array<TH1F*, 5>, 10> h_TruthETAll_Div{};  
+	std::array< std::array<TH1F*, 6>, 6> h_ClusterETAll_Div{};  
+	std::array< std::array<TH1F*, 6>, 6> h_TruthETAll_Div{};  
 	
 	TH1F* h_MatchedTruth {nullptr};
 	TH1F* h_AllTruth {nullptr};
@@ -199,6 +303,12 @@ class TopoClusterMatching : public SubsysReco
 	TH1F* h_ClusterN {nullptr};
 	TH1F* h_ClusterAll {nullptr};
 	TH1F* h_ClusterPCT {nullptr};
+
+	GeomHists* MatchedTruth {nullptr};
+	GeomHists* AllTruth	{nullptr};
+	GeomHists* RealCluster	{nullptr};
+	GeomHists* AllCluster	{nullptr};
+	
 };
 
 #endif // TOPOCLUSTERMATCHING_H
