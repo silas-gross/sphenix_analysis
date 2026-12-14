@@ -273,7 +273,7 @@ void DrawBinComps(TCanvas* c, int canvas_numb, std::pair<TH1F*, TH1F*> hists)
 	float all_int = All->Integral();
 	float real_int = Real->Integral();
 	real_int = real_int / all_int;
-	TLegend* l1 = new TLegend(0.15, 0.7, 0.3, 0.9);
+	TLegend* l1 = new TLegend(0.75, 0.7, 0.9, 0.9);
 	ConfigureTLegend(l1);
 	if(canvas_numb == -1)
 	{
@@ -289,12 +289,13 @@ void DrawBinComps(TCanvas* c, int canvas_numb, std::pair<TH1F*, TH1F*> hists)
 		}
 	}
 	l1->AddEntry("", std::format("#int Matched / #int All = {:.3e}", real_int).c_str(), "");
+	l1->SetTextSize(0.03f);
 	l1->Draw();
 	c->cd();
 	if( canvas_numb != -1 ) p->Draw();
 	return;
 }
-void SingleizeBinned(std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 10> histos, std::array<std::array<std::pair<std::string, std::string>, 5>, 10> bins, std::string var_tag, std::string filename)
+void SingleizeBinned(std::array<std::array<std::pair<TH1F*, TH1F*>, 6>, 6> histos, std::array<std::array<std::pair<std::string, std::string>, 6>, 6> bins, std::string var_tag, std::string filename)
 {
 	for(int i=0; i<(int)histos.size(); i++)
 	{
@@ -304,8 +305,9 @@ void SingleizeBinned(std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 10> hist
 
 			TCanvas* c1 = new TCanvas();
 			DrawBinComps(c1, -1, histos[i][j]);
-			TLegend* l1 = new TLegend(0.75, 0.6, 0.9, 0.9);
+			TLegend* l1 = new TLegend(0.1, 0.2, 0.4, 0.6);
 			ConfigureTLegend(l1, true); 
+			l1->SetTextSize(0.03f);
 			l1->AddEntry("", DropUnderscore(var_tag).c_str(), "");
 			l1->AddEntry("", Form("Lead Jet: %s", bins[i][j].first.c_str()), "");
 			l1->AddEntry("", Form("Sublead Jet: %s", bins[i][j].second.c_str()), "");
@@ -316,11 +318,11 @@ void SingleizeBinned(std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 10> hist
 	return;	
 		
 }
-void DrawBinned(TCanvas* c, std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 10> histos, std::string var_tag)
+void DrawBinned(TCanvas* c, std::array<std::array<std::pair<TH1F*, TH1F*>, 6>, 6> histos, std::string var_tag)
 {
-	std::array<std::string, 10> bin_label {};
-	std::array<std::string, 5> subbin_label {}; 
-	std::array<std::array<std::pair<std::string, std::string>, 5>,10> all_label {};
+	std::array<std::string, 6> bin_label {};
+	std::array<std::string, 6> subbin_label {}; 
+	std::array<std::array<std::pair<std::string, std::string>, 6>,6> all_label {};
 	for(int i = 0; i<(int)histos.size(); i++)
 	{
 		for(int j=0; j<(int)histos.at(i).size(); j++)
@@ -376,7 +378,7 @@ void DrawBinned(TCanvas* c, std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 1
 		{
 			int canvas_column = i+2;
 			int canvas_row = j+1;
-			int canvas_number = canvas_row*11 + canvas_column;
+			int canvas_number = canvas_row*7 + canvas_column;
 			DrawBinComps(c, canvas_number, histos[i][j]);
 		}
 	}
@@ -389,7 +391,7 @@ void DrawBinned(TCanvas* c, std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 1
 }
 void CompareLeadBin(TFile* raw_results)
 {
-	std::array<TDirectory*, 10> dirs {};
+	std::array<TDirectory*, 6> dirs {};
 	if(!raw_results) return;
 	for(int i=0; i<(int)dirs.size(); i++)
 	{
@@ -400,11 +402,11 @@ void CompareLeadBin(TFile* raw_results)
 		}
 		dirs.at(i)=dir;
 	}
-	std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 10> cluster_histograms {}; 
-	std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 10> truth_histograms {}; 
-	std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 10> cluster_pair_histograms {}; 
-	std::array<std::array<std::pair<TH1F*, TH1F*>, 5>, 10> truth_pair_histograms {}; 
-	std::array<std::vector<std::string>, 10> keys {};
+	std::array<std::array<std::pair<TH1F*, TH1F*>, 6>, 6> cluster_histograms {}; 
+	std::array<std::array<std::pair<TH1F*, TH1F*>, 6>, 6> truth_histograms {}; 
+	std::array<std::array<std::pair<TH1F*, TH1F*>, 6>, 6> cluster_pair_histograms {}; 
+	std::array<std::array<std::pair<TH1F*, TH1F*>, 6>, 6> truth_pair_histograms {}; 
+	std::array<std::vector<std::string>, 6> keys {};
 	int j=0;
 	for(int i=0; i<(int)dirs.size(); i++)
 	{
@@ -459,10 +461,10 @@ void CompareLeadBin(TFile* raw_results)
 				}
 			}
 		}
-		std::array<std::pair<TH1F*, TH1F*>,5> cls 	{};
-		std::array<std::pair<TH1F*, TH1F*>,5> ts 	{};
-		std::array<std::pair<TH1F*, TH1F*>,5> clp 	{};
-		std::array<std::pair<TH1F*, TH1F*>,5> tp	{};
+		std::array<std::pair<TH1F*, TH1F*>,6> cls 	{};
+		std::array<std::pair<TH1F*, TH1F*>,6> ts 	{};
+		std::array<std::pair<TH1F*, TH1F*>,6> clp 	{};
+		std::array<std::pair<TH1F*, TH1F*>,6> tp	{};
 		findPairedHistos(SingleClusterReal, SingleClusterAll, &cls);
 		findPairedHistos(SingleTruthMatch, SingleTruthAll, &ts);
 		findPairedHistos(PairClusterReal, PairClusterAll, &clp);
@@ -478,11 +480,11 @@ void CompareLeadBin(TFile* raw_results)
 	TCanvas* truth_pair_canvas = new TCanvas("Bin_Truth_Pair", "Bin Truth Pair", 0, 0, w, h);
 	TCanvas* cluster_pair_canvas = new TCanvas("Bin_Clusters_Pair", "Bin Cluster Pair", 0, 0, w, h);
 
-	truth_canvas->Divide(11, 6, 0.005, 0.005);
+	truth_canvas->Divide(7, 7, 0.005, 0.005);
 	std::cout<<"The truth histograms number: " <<j <<std::endl;
-	cluster_canvas->Divide(11, 6, 0.005, 0.005);
-	truth_pair_canvas->Divide(11, 6, 0.005, 0.005);
-	cluster_pair_canvas->Divide(11, 6, 0.005, 0.005);
+	cluster_canvas->Divide(7, 7, 0.005, 0.005);
+	truth_pair_canvas->Divide(7, 7, 0.005, 0.005);
+	cluster_pair_canvas->Divide(7, 7, 0.005, 0.005);
 	DrawBinned(truth_canvas, truth_histograms, "Single_Truth");
 	DrawBinned(cluster_canvas, cluster_histograms, "Single_Cluster");
 	DrawBinned(truth_pair_canvas, truth_pair_histograms, "Pair_Truth");
