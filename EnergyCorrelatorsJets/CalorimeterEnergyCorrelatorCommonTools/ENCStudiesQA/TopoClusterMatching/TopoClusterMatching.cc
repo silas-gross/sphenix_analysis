@@ -16,6 +16,16 @@ TopoClusterMatching::TopoClusterMatching(const float mpT, const std::string& fn,
 	h_ClusterPCT=new TH1F(
 		       "h_ClusterPCT", "Real Clusters; Real / All ; Events", 
 	       		100, 0.01, 1);
+	h_TruthN= new TH1F(
+		       "h_TruthN", "Truth Particles; Truth Particles; Events", 
+	       		1000, 0.9, 1000.9);
+	h_TruthAll=new TH1F(
+		       "h_TruthAll", "All Truth Particles; Truth Particles; Events", 
+	       		1000, 0.9, 1000.9);
+
+	h_TruthPCT=new TH1F(
+		       "h_TruthPCT", "Matched Truth; Matched / All ; Events", 
+	       		100, 0.01, 1);
 	h_AllTruth=new TH1F(
 			"h_AllTruth", "All Truth E_{T}; E_{T} [GeV]; N_{truth}",
 			1000, minpt*0.9, 25);
@@ -106,15 +116,15 @@ void TopoClusterMatching::getGeometricBins(std::array<std::vector<float>, 3>* Bi
 	std::vector<float> dRBins	{};
 //Phi, eta bins are linear
 
-	int n_bins = 32;
-	float d_min	= 0.1;
+	int n_bins = 100;
+	float d_min	= 0.05;
 	float dR_max	= 3.9; // just over to dPhi = pi, dEta = 2.2 
 	float dEta_max	= 2.2; 
-	float dPhi_max	= M_PI;
+	float dPhi_max	= 1.2*M_PI;
 
-	dPhiBins.push_back(1e-3);
-	dEtaBins.push_back(1e-3);
-	dRBins.push_back(1e-3);
+	dPhiBins.push_back(5e-2);
+	dEtaBins.push_back(5e-2);
+	dRBins.push_back(5e-2);
 	
 	dPhiBins.push_back(d_min);
 	dEtaBins.push_back(d_min);
@@ -177,7 +187,7 @@ void TopoClusterMatching::getBins()
 	float minLJet	= 12.;
 	float minSLRat	= 7./minLJet;
 	float maxJet	= 100.;
-	float maxsubJet = 80;
+//	float maxsubJet = 80;
 	float bucketW	= (maxJet - minLJet)/((float)nbuckets);
 	
 	for(int i=0; i<nbuckets; i++)
@@ -187,10 +197,11 @@ void TopoClusterMatching::getBins()
 		std::vector<float> tempbins;
 		//The subbuckets start at minSLRat and go to minLJet + bucket W*i+1
 		//just use fixed number of buckets
-		float subw = (maxsubJet-minSLRat*minLJet)/5.; //2*(jetbucket+bucketW - jetbucket*minSLRat)/(float)nbuckets;
+//		float subw = (maxsubJet-minSLRat*minLJet)/5.; //2*(jetbucket+bucketW - jetbucket*minSLRat)/(float)nbuckets;
 		for(int j=0; j<nbuckets; j++)
 		{
-			tempbins.push_back(minSLRat*minLJet + j*subw);
+			if(j==0) tempbins.push_back(minSLRat * minLJet);
+			else tempbins.push_back(minLJet+bucketW*j); //keep the same bucketing with a wide one to capture the lowest range
 			//tempbins.push_back( jetbucket*minSLRat + subw * j);
 		}
 		sub_bucket.push_back(tempbins);
@@ -204,7 +215,7 @@ float TopoClusterMatching::getR(CandidateObj* o1, CandidateObj* o2)
 {
 	float deta = o1->eta - o2->eta;
 	float dphi = std::abs(o1->phi - o2->phi);
-	if(dphi > M_PI) dphi += - 2*M_PI; 
+	while (dphi > M_PI) dphi += - 2*M_PI; 
 	dphi= std::abs(dphi);
 	float R2 = std::pow(dphi,2) + std::pow(deta, 2);
 	return std::sqrt(R2);
@@ -244,7 +255,7 @@ bool TopoClusterMatching::isAMatch(CandidateObj* t, CandidateObj* c)
 	float erat = t->E / c->E;
 	float dR = getR(t, c);
 	if(erat > eratmin && dR < dRmax) matched = true;
-	t->isMatch = matched;
+	if(!t->isMatch) t->isMatch = matched;
 	if(!c->isMatch) c->isMatch = matched;
 	return matched;
 }
@@ -345,6 +356,12 @@ void TopoClusterMatching::MatchAllTruthToClusters(PHCompositeNode* topNode)
 	h_ClusterN->Fill(topo_real.size());
 	h_ClusterAll->Fill(valid_topo.size());
 	h_ClusterPCT->Fill((float)topo_real.size()/(float)valid_topo.size());
+	int tN = 0;
+	for(int i = 0; i<(int)valid_truth.size(); i++) 
+		if(valid_truth[i]->isMatch) tN++;
+	h_TruthAll->Fill(valid_truth.size());
+	h_TruthN->Fill(tN);
+	h_TruthPCT->Fill((float)tN /(float)valid_truth.size());
 	getEEC(valid_truth, true);
 	getEEC(valid_topo, false);
 	return;
@@ -356,7 +373,7 @@ void TopoClusterMatching::getEEC(std::vector<CandidateObj*> objs, bool isTruth)
 	{
 	
 //		if(objs.at(i)->isMatched == false) continue;
-		for(int j=i+1; j<(int)objs.size()-1; j++)
+		for(int j=i+1; j<(int)objs.size(); j++)
 		{
 //			if(objs.at(j)->isMatched == false) continue;
 			float pairEt = objs[i]->Et * objs[j]->Et;
@@ -364,13 +381,13 @@ void TopoClusterMatching::getEEC(std::vector<CandidateObj*> objs, bool isTruth)
 			float deta = objs[i]->eta - objs[j]->eta;
 		        
 			float dphi = std::abs(objs[i]->phi - objs[j]->phi);
-			if(dphi > M_PI) dphi += - 2*M_PI; 
+			while(dphi > M_PI) dphi += - 2*M_PI; 
 			dphi= std::abs(dphi);
 			
 			float RL = getR(objs[i], objs[j]);
 
 			if(isTruth){
-				if(objs[j]->isMatch && objs[i]->isMatch){
+				if(objs[i]->isMatch && objs[j]->isMatch){
 			       		h_TruthPairET->Fill(pairEt/Q2);
 					h_TruthPairET_Div[jet_bin_index.first][jet_bin_index.second]->Fill(pairEt/Q2);
 					MatchedTruth->h_dPhi->Fill(dphi);
@@ -395,7 +412,7 @@ void TopoClusterMatching::getEEC(std::vector<CandidateObj*> objs, bool isTruth)
 			}
 			else
 			{
-				if(objs[j]->isMatch && objs[i]->isMatch){
+				if(objs[i]->isMatch && objs[j]->isMatch){
 					h_ClusterPairET->Fill(pairEt/Q2);
 					h_ClusterPairET_Div[jet_bin_index.first][jet_bin_index.second]->Fill(pairEt/Q2);
 					RealCluster->h_dPhi->Fill(dphi);
@@ -496,6 +513,10 @@ int TopoClusterMatching::End([[maybe_unused]] PHCompositeNode* topNode)
 	h_ClusterN->Write();
 	h_ClusterAll->Write();
 	h_ClusterPCT->Write();
+	
+	h_TruthN->Write();
+	h_TruthAll->Write();
+	h_TruthPCT->Write();
 	
 	AllTruth->h_Eta->Write();	
 	MatchedTruth->h_Eta->Write();	

@@ -118,7 +118,7 @@ class GeomHists{
 		h_Phi = new TH1F(
 				Form("h_Phi_%s", conn_name.c_str()),
 				Form("%s #varphi; #varphi; N_{%s}", name.c_str(), isTruth.c_str()),
-				64, 0, 2*M_PI);
+				64, -M_PI, M_PI);
 		h_dPhi = new TH1F(
 				Form("h_dPhi_%s", conn_name.c_str()),
 				Form("%s Pairs #Delta #varphi; #Delta #varphi; N_{pairs}", name.c_str()),
@@ -150,7 +150,7 @@ class GeomHists{
 				h_Phi_div[i][j] = new TH1F(
 						Form("h_Phi_%s_%d_%d", conn_name.c_str(), (int)lead_bucket[i], (int)sub_bucket[i][j]),
 						Form("%s #varphi, %d>p_{T, lead}^{jet} < %d, %d < p_{T, sub}^{jet}<%d ; #varphi; N_{%s}", name.c_str(), (int)lead_bucket[i], (int)lead_bucket[i+1], (int)sub_bucket[i][j], (int)sub_bucket[i][j+1], isTruth.c_str()),
-						64, 0, 2*M_PI);
+						64, -M_PI, M_PI);
 				h_dPhi_div[i][j] = new TH1F(
 						Form("h_dPhi_%s_%d_%d", conn_name.c_str(), (int)lead_bucket[i], (int)sub_bucket[i][j]),
 						Form("%s Pairs #Delta #varphi, %d>p_{T, lead}^{jet} < %d, %d < p_{T, sub}^{jet}<%d ; #Delta #varphi; N_{pairs}", name.c_str(), (int)lead_bucket[i], (int)lead_bucket[i+1], (int)sub_bucket[i][j], (int)sub_bucket[i][j+1]),
@@ -248,8 +248,8 @@ class TopoClusterMatching : public SubsysReco
 	int n_good	{0};
 	float minpt	{0.};
 	float Q2	{-999.};
-	float eratmin	{0.75};
-	float dRmax	{0.2};
+	float eratmin	{0.9};
+	float dRmax	{0.35};
 	
 	std::string jet_node_name {"AntiKt_Truth_r04"};
 	std::string fname {"text.root"};
@@ -304,6 +304,10 @@ class TopoClusterMatching : public SubsysReco
 	TH1F* h_ClusterAll {nullptr};
 	TH1F* h_ClusterPCT {nullptr};
 
+	TH1F* h_TruthN {nullptr};
+	TH1F* h_TruthAll {nullptr};
+	TH1F* h_TruthPCT {nullptr};
+	
 	GeomHists* MatchedTruth {nullptr};
 	GeomHists* AllTruth	{nullptr};
 	GeomHists* RealCluster	{nullptr};
